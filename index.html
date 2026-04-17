@@ -343,8 +343,8 @@
       <div class="today-strip">
         <div class="ts-item"><div class="ts-val" id="tSL" style="color:#fbbf24">0</div><div class="ts-lbl">😩 today</div></div>
         <div class="ts-item"><div class="ts-val" id="tEX" style="color:#f472b6">0</div><div class="ts-lbl">💔 today</div></div>
-        <div class="ts-item"><div class="ts-val" id="tG"  style="color:#fcd34d">0</div><div class="ts-lbl">🍺 earned</div></div>
-        <div class="ts-item"><div class="ts-val" id="tGT" style="color:#d8b4fe">0</div><div class="ts-lbl">🍸 earned</div></div>
+        <div class="ts-item"><div class="ts-val" id="tG"  style="color:#fcd34d">0</div><div class="ts-lbl">🍺 learned</div></div>
+        <div class="ts-item"><div class="ts-val" id="tGT" style="color:#d8b4fe">0</div><div class="ts-lbl">🍸 learned</div></div>
       </div>
 
       <div class="log-section">
@@ -377,8 +377,8 @@
   const META = {
     sl:       { icon: '😩', label: 'Self-loathing',          clear: false },
     ex:       { icon: '💔', label: 'Ex mention',             clear: false },
-    guinness: { icon: '🍺', label: 'Guinness — slate wiped', clear: true  },
-    gt:       { icon: '🍸', label: 'G&T — slate wiped',      clear: true  },
+    guinness: { icon: '🍺', label: 'Guinness — one cleared',  clear: true  },
+    gt:       { icon: '🍸', label: 'G&T — one cleared',      clear: true  },
   }
 
   let db = null
@@ -494,7 +494,7 @@
   function runningTally(type, clearType) {
     let count = 0, lastClear = null
     for (const e of allEvents) {
-      if (e.type === clearType) { count = 0; lastClear = e.ts }
+      if (e.type === clearType) { count = Math.max(0, count - 1); lastClear = e.ts }
       else if (e.type === type)   count++
     }
     return { count, lastClear }
