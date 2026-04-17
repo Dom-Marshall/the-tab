@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+  <meta name="theme-color" content="#0f0f1a"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="The Tab"/>
+  <link rel="manifest" href="/manifest.json"/>
+  <link rel="apple-touch-icon" href="/icon-192.svg"/>
+  <title>The Tab</title>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:      #0f0f1a;
+      --surface: #1a1a2e;
+      --surf2:   #22223b;
+      --accent:  #e94560;
+      --muted:   #6b7280;
+      --text:    #f1f5f9;
+      --text2:   #94a3b8;
+      --r:       14px;
+      --sh:      0 4px 24px rgba(0,0,0,.45);
+    }
+    html, body { height: 100%; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+    #app { max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+
+    /* ── Setup screen ── */
+    #setupScreen {
+      display: none; flex-direction: column; flex: 1;
+      padding: 24px 20px; gap: 20px; overflow-y: auto;
+    }
+    #setupScreen.active { display: flex; }
+    .setup-hero { text-align: center; padding: 20px 0 10px; }
+    .setup-hero .hero-icon { font-size: 56px; }
+    .setup-hero h1 { font-size: 22px; font-weight: 800; margin-top: 10px; }
+    .setup-hero p { color: var(--text2); font-size: 14px; margin-top: 6px; line-height: 1.5; }
+    .setup-steps { display: flex; flex-direction: column; gap: 12px; }
+    .step {
+      background: var(--surface); border-radius: var(--r);
+      padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start;
+      border: 1.5px solid rgba(255,255,255,.06);
+    }
+    .step-num {
+      background: var(--accent); color: #fff; font-size: 13px; font-weight: 800;
+      width: 24px; height: 24px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .step-body { flex: 1; }
+    .step-body strong { display: block; font-size: 14px; margin-bottom: 4px; }
+    .step-body p { font-size: 13px; color: var(--text2); line-height: 1.5; }
+    .step-body a { color: #60a5fa; }
+    .step-body code {
+      background: var(--surf2); padding: 2px 6px; border-radius: 4px;
+      font-size: 12px; color: #fbbf24; font-family: monospace;
+    }
+    .setup-input-wrap { display: flex; flex-direction: column; gap: 8px; }
+    .setup-input-wrap label { font-size: 13px; font-weight: 700; color: var(--text2); }
+    #fbConfigInput {
+      width: 100%; min-height: 140px; background: var(--surf2);
+      border: 1.5px solid rgba(255,255,255,.1); border-radius: 10px;
+      color: var(--text); font-family: monospace; font-size: 12px;
+      padding: 12px; resize: vertical; outline: none;
+    }
+    #fbConfigInput:focus { border-color: var(--accent); }
+    #fbConfigInput.error { border-color: #f87171; }
+    .setup-error { color: #f87171; font-size: 13px; display: none; }
+    .setup-error.show { display: block; }
+    .btn-primary {
+      width: 100%; padding: 16px; background: var(--accent); border: none;
+      border-radius: var(--r); color: #fff; font-size: 16px; font-weight: 700;
+      cursor: pointer; transition: opacity .15s;
+    }
+    .btn-primary:active { opacity: .85; }
+    .setup-note {
+      background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.2);
+      border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #fde68a; line-height: 1.5;
+    }
+
+    /* ── Main app ── */
+    #mainScreen { display: none; flex-direction: column; flex: 1; }
+    #mainScreen.active { display: flex; }
+
+    /* Header */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; background: var(--surface);
+      border-bottom: 1px solid rgba(255,255,255,.07);
+    }
+    .header-left { display: flex; align-items: center; gap: 10px; }
+    .header-left span { font-size: 26px; }
+    .header-left h1 { font-size: 18px; font-weight: 700; }
+    .header-left small { display: block; font-size: 11px; color: var(--text2); }
+    .sync-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
+      transition: background .3s;
+    }
+    .sync-dot.live { background: #22c55e; box-shadow: 0 0 6px #22c55e88; }
+    .sync-dot.error { background: #f87171; }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .btn-tab {
+      background: var(--surf2); border: 1.5px solid rgba(255,255,255,.1);
+      color: var(--text2); font-size: 13px; padding: 6px 12px;
+      border-radius: 8px; cursor: pointer;
+    }
+    .btn-tab.active { color: var(--text); border-color: var(--accent); }
+
+    /* Views */
+    .view { display: none; flex-direction: column; flex: 1; }
+    .view.active { display: flex; }
+
+    /* Counters */
+    .counters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
+    .counter-card {
+      background: var(--surface); border-radius: var(--r); box-shadow: var(--sh);
+      border: 1.5px solid rgba(255,255,255,.06);
+      padding: 20px 14px 16px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .c-icon { font-size: 32px; line-height: 1; }
+    .c-label { font-size: 11px; font-weight: 700; color: var(--text2); text-align: center; text-transform: uppercase; letter-spacing: .6px; }
+    .c-num { font-size: 64px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; transition: transform .15s; }
+    .c-num.bump { transform: scale(1.25); }
+    .c-num.sl { color: #fbbf24; }
+    .c-num.ex { color: #f472b6; }
+    .c-since { font-size: 11px; color: var(--muted); text-align: center; min-height: 14px; }
+    .btn-log {
+      width: 100%; padding: 13px; border: none; border-radius: 10px;
+      font-size: 15px; font-weight: 700; cursor: pointer; transition: transform .1s;
+    }
+    .btn-log:active { transform: scale(.96); }
+    .btn-log.sl { background: rgba(251,191,36,.18); color: #fbbf24; border: 1.5px solid rgba(251,191,36,.3); }
+    .btn-log.ex { background: rgba(244,114,182,.18); color: #f472b6; border: 1.5px solid rgba(244,114,182,.3); }
+    .btn-clear {
+      width: 100%; padding: 10px; border: none; border-radius: 10px;
+      font-size: 13px; font-weight: 600; cursor: pointer; transition: transform .1s;
+    }
+    .btn-clear:active { transform: scale(.96); }
+    .btn-clear.sl { background: rgba(180,83,9,.25); color: #fcd34d; border: 1.5px solid rgba(180,83,9,.4); }
+    .btn-clear.ex { background: rgba(168,85,247,.2); color: #d8b4fe; border: 1.5px solid rgba(168,85,247,.35); }
+
+    /* Today strip */
+    .today-strip {
+      margin: 0 16px 4px; background: var(--surface); border-radius: 10px;
+      padding: 10px 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    }
+    .ts-item { text-align: center; }
+    .ts-val { font-size: 20px; font-weight: 800; }
+    .ts-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+
+    /* Log */
+    .log-section { padding: 0 16px 24px; flex: 1; overflow-y: auto; }
+    .log-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 0 8px; }
+    .log-header h2 { font-size: 13px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: .6px; }
+    .log-list { display: flex; flex-direction: column; gap: 6px; }
+    .log-item {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface); border-radius: 10px; padding: 10px 14px;
+      font-size: 14px; border: 1px solid rgba(255,255,255,.05);
+      animation: slideIn .2s ease;
+    }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+    .log-item.clear-event { opacity: .7; border-style: dashed; }
+    .log-icon { font-size: 20px; flex-shrink: 0; }
+    .log-text { flex: 1; }
+    .log-time { font-size: 12px; color: var(--muted); flex-shrink: 0; }
+    .log-empty { text-align: center; color: var(--muted); font-size: 14px; padding: 32px 0; }
+
+    /* History */
+    .history-wrap { padding: 16px; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .hist-day { background: var(--surface); border-radius: var(--r); border: 1.5px solid rgba(255,255,255,.06); overflow: hidden; }
+    .hist-day-hdr {
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,.05); cursor: pointer;
+    }
+    .hist-date { font-size: 14px; font-weight: 700; }
+    .hist-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+    .chip.sl { background: rgba(251,191,36,.2); color: #fbbf24; }
+    .chip.ex { background: rgba(244,114,182,.2); color: #f472b6; }
+    .chip.g  { background: rgba(180,83,9,.25); color: #fcd34d; }
+    .chip.gt { background: rgba(168,85,247,.2); color: #d8b4fe; }
+    .hist-events { padding: 8px 16px 12px; display: flex; flex-direction: column; gap: 4px; display: none; }
+    .hist-event { font-size: 13px; color: var(--text2); display: flex; gap: 8px; }
+    .hist-time { color: var(--muted); flex-shrink: 0; font-size: 12px; }
+    .hist-empty { text-align: center; color: var(--muted); font-size: 14px; padding: 40px 16px; }
+
+    /* Offline banner */
+    #offlineBanner {
+      background: rgba(251,191,36,.15); border-bottom: 1px solid rgba(251,191,36,.25);
+      padding: 8px 16px; font-size: 13px; color: #fde68a; text-align: center; display: none;
+    }
+    #offlineBanner.show { display: block; }
+
+    /* Reset confirm */
+    #resetBar {
+      display: none; align-items: center; gap: 10px;
+      padding: 10px 16px; background: rgba(233,69,96,.12);
+      border-bottom: 1px solid rgba(233,69,96,.25); font-size: 14px;
+    }
+    #resetBar.show { display: flex; }
+    #resetBar span { flex: 1; }
+    .btn-yes { background: var(--accent); border: none; color: #fff; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 8px; cursor: pointer; }
+    .btn-no  { background: var(--surf2); border: none; color: var(--text2); font-size: 13px; padding: 6px 14px; border-radius: 8px; cursor: pointer; }
+
+    .btn-ghost { background: none; border: none; color: var(--muted); font-size: 12px; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+    .btn-ghost:hover { color: var(--accent); }
+
+    /* Loading */
+    #loadingScreen {
+      display: flex; flex: 1; align-items: center; justify-content: center;
+      flex-direction: column; gap: 16px;
+    }
+    .spinner {
+      width: 36px; height: 36px; border: 3px solid var(--surf2);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── SETUP SCREEN ── -->
+  <div id="setupScreen">
+    <div class="setup-hero">
+      <div class="hero-icon">🍺</div>
+      <h1>The Tab</h1>
+      <p>One-time setup to sync between phones.<br>Takes about 3 minutes.</p>
+    </div>
+
+    <div class="setup-steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <strong>Create a free Firebase account</strong>
+          <p>Go to <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a> and sign in with a Google account.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <strong>Create a new project</strong>
+          <p>Click <code>Add project</code> → give it any name (e.g. <code>the-tab</code>) → disable Google Analytics → Create project.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <strong>Create a Realtime Database</strong>
+          <p>In the left menu: <code>Build → Realtime Database → Create database</code> → choose any region → start in <strong>test mode</strong> → Enable.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-body">
+          <strong>Get your config</strong>
+          <p>Go to <code>Project Settings</code> (gear icon) → scroll down to <strong>Your apps</strong> → click <code>&lt;/&gt;</code> (web) → register app → copy the <code>firebaseConfig</code> object.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">5</div>
+        <div class="step-body">
+          <strong>Paste it below</strong>
+          <p>Paste the entire config object (the curly-brace part) into the box below.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="setup-note">
+      ⚠️ Test mode expires after 30 days. Before then, go to Realtime Database → Rules and replace both <code>false</code> values with <code>true</code> to keep it working permanently.
+    </div>
+
+    <div class="setup-input-wrap">
+      <label>Paste your firebaseConfig here</label>
+      <textarea id="fbConfigInput" placeholder='{
+  "apiKey": "AIza...",
+  "authDomain": "your-app.firebaseapp.com",
+  "databaseURL": "https://your-app-default-rtdb.firebaseio.com",
+  "projectId": "your-app",
+  "storageBucket": "your-app.appspot.com",
+  "messagingSenderId": "123456",
+  "appId": "1:123:web:abc"
+}'></textarea>
+      <div class="setup-error" id="setupError"></div>
+      <button class="btn-primary" onclick="connectFirebase()">Connect &amp; Open The Tab</button>
+    </div>
+  </div>
+
+  <!-- ── MAIN SCREEN ── -->
+  <div id="mainScreen">
+    <div id="offlineBanner">⚡ Offline — changes will sync when you reconnect</div>
+
+    <header>
+      <div class="header-left">
+        <span>🍺</span>
+        <div>
+          <h1>The Tab</h1>
+          <small>Christopher's rehabilitation</small>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="sync-dot" id="syncDot" title="Sync status"></div>
+        <button class="btn-tab" id="btnHistory" onclick="toggleView()">History</button>
+      </div>
+    </header>
+
+    <div id="resetBar">
+      <span>Wipe all of Christopher's data?</span>
+      <button class="btn-yes" onclick="confirmReset()">Yes, wipe it</button>
+      <button class="btn-no" onclick="cancelReset()">Cancel</button>
+    </div>
+
+    <!-- TODAY VIEW -->
+    <div class="view active" id="viewToday">
+      <div class="counters">
+        <div class="counter-card">
+          <div class="c-icon">😩</div>
+          <div class="c-label">Self-loathing</div>
+          <div class="c-num sl" id="numSL">0</div>
+          <div class="c-since" id="sinceSL"></div>
+          <button class="btn-log sl" onclick="logEvent('sl')">+ Log it</button>
+          <button class="btn-clear sl" onclick="logEvent('guinness')">🍺 Guinness</button>
+        </div>
+        <div class="counter-card">
+          <div class="c-icon">💔</div>
+          <div class="c-label">Ex mention</div>
+          <div class="c-num ex" id="numEX">0</div>
+          <div class="c-since" id="sinceEX"></div>
+          <button class="btn-log ex" onclick="logEvent('ex')">+ Log it</button>
+          <button class="btn-clear ex" onclick="logEvent('gt')">🍸 G&amp;T</button>
+        </div>
+      </div>
+
+      <div class="today-strip">
+        <div class="ts-item"><div class="ts-val" id="tSL" style="color:#fbbf24">0</div><div class="ts-lbl">😩 today</div></div>
+        <div class="ts-item"><div class="ts-val" id="tEX" style="color:#f472b6">0</div><div class="ts-lbl">💔 today</div></div>
+        <div class="ts-item"><div class="ts-val" id="tG"  style="color:#fcd34d">0</div><div class="ts-lbl">🍺 earned</div></div>
+        <div class="ts-item"><div class="ts-val" id="tGT" style="color:#d8b4fe">0</div><div class="ts-lbl">🍸 earned</div></div>
+      </div>
+
+      <div class="log-section">
+        <div class="log-header">
+          <h2>Today's log</h2>
+          <button class="btn-ghost" onclick="showReset()">reset all</button>
+        </div>
+        <div class="log-list" id="logList"><div class="log-empty">Nothing logged yet today</div></div>
+      </div>
+    </div>
+
+    <!-- HISTORY VIEW -->
+    <div class="view" id="viewHistory">
+      <div class="history-wrap" id="historyWrap">
+        <div class="hist-empty">No history yet</div>
+      </div>
+    </div>
+
+    <!-- LOADING -->
+    <div id="loadingScreen" style="display:none">
+      <div class="spinner"></div>
+      <div style="color:var(--text2);font-size:14px">Connecting…</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const CONFIG_KEY  = 'the-tab-fb-config'
+  const META = {
+    sl:       { icon: '😩', label: 'Self-loathing',          clear: false },
+    ex:       { icon: '💔', label: 'Ex mention',             clear: false },
+    guinness: { icon: '🍺', label: 'Guinness — slate wiped', clear: true  },
+    gt:       { icon: '🍸', label: 'G&T — slate wiped',      clear: true  },
+  }
+
+  let db = null
+  let allEvents = []   // kept in sync from Firebase
+
+  // ── Utilities ──────────────────────────────────────────────
+  function todayStr() { return new Date().toISOString().slice(0, 10) }
+
+  function fmtTime(ts) {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+
+  function fmtDate(d) {
+    const today = todayStr()
+    const yd = new Date(); yd.setDate(yd.getDate() - 1)
+    const yStr = yd.toISOString().slice(0, 10)
+    if (d === today) return 'Today'
+    if (d === yStr)  return 'Yesterday'
+    return new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })
+  }
+
+  function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+  // ── Firebase setup ─────────────────────────────────────────
+  function loadConfig() {
+    try { return JSON.parse(localStorage.getItem(CONFIG_KEY)) } catch { return null }
+  }
+
+  function saveConfig(cfg) { localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg)) }
+
+  function connectFirebase() {
+    const raw = document.getElementById('fbConfigInput').value.trim()
+    const errEl = document.getElementById('setupError')
+    const inp   = document.getElementById('fbConfigInput')
+    errEl.classList.remove('show')
+    inp.classList.remove('error')
+
+    let cfg
+    try {
+      // Accept either a bare object or one wrapped in a variable assignment
+      let cleaned = raw.replace(/^[\s\S]*?({)/, '$1').replace(/}[\s\S]*$/, '}')
+      cfg = JSON.parse(cleaned)
+    } catch {
+      errEl.textContent = 'Could not parse that — make sure you copied just the { … } block.'
+      errEl.classList.add('show'); inp.classList.add('error'); return
+    }
+
+    if (!cfg.apiKey || !cfg.databaseURL) {
+      errEl.textContent = 'Missing apiKey or databaseURL. Did you enable Realtime Database?'
+      errEl.classList.add('show'); inp.classList.add('error'); return
+    }
+
+    saveConfig(cfg)
+    initFirebase(cfg)
+  }
+
+  function initFirebase(cfg) {
+    showLoading(true)
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(cfg)
+      db = firebase.database()
+
+      // Watch connection state
+      firebase.database().ref('.info/connected').on('value', snap => {
+        const live = snap.val() === true
+        const dot  = document.getElementById('syncDot')
+        if (dot) { dot.className = 'sync-dot' + (live ? ' live' : ' error') }
+        const banner = document.getElementById('offlineBanner')
+        if (banner) banner.classList.toggle('show', !live)
+      })
+
+      // Listen to all events, real-time
+      db.ref('events').on('value', snap => {
+        const data = snap.val() || {}
+        allEvents = Object.values(data).sort((a, b) => a.ts - b.ts)
+        render()
+        showLoading(false)
+        showMain()
+      })
+    } catch (e) {
+      showLoading(false)
+      // Bad config — clear and show setup again
+      localStorage.removeItem(CONFIG_KEY)
+      showSetup()
+      const errEl = document.getElementById('setupError')
+      errEl.textContent = 'Firebase error: ' + e.message
+      errEl.classList.add('show')
+    }
+  }
+
+  // ── Actions ────────────────────────────────────────────────
+  function logEvent(type) {
+    if (!db) return
+    const event = { type, ts: Date.now(), date: todayStr() }
+    db.ref('events').push(event)
+    // Optimistic bump animation
+    const el = type === 'sl' ? document.getElementById('numSL')
+             : type === 'ex' ? document.getElementById('numEX') : null
+    if (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump')
+      setTimeout(() => el.classList.remove('bump'), 200) }
+  }
+
+  function showReset()  { document.getElementById('resetBar').classList.add('show') }
+  function cancelReset(){ document.getElementById('resetBar').classList.remove('show') }
+
+  function confirmReset() {
+    if (!db) return
+    db.ref('events').remove()
+    cancelReset()
+  }
+
+  // ── Render ─────────────────────────────────────────────────
+  function runningTally(type, clearType) {
+    let count = 0, lastClear = null
+    for (const e of allEvents) {
+      if (e.type === clearType) { count = 0; lastClear = e.ts }
+      else if (e.type === type)   count++
+    }
+    return { count, lastClear }
+  }
+
+  function render() {
+    const today = todayStr()
+    const todayEvs = allEvents.filter(e => e.date === today)
+
+    const sl = runningTally('sl', 'guinness')
+    const ex = runningTally('ex', 'gt')
+
+    document.getElementById('numSL').textContent = sl.count
+    document.getElementById('numEX').textContent = ex.count
+    document.getElementById('sinceSL').textContent = sl.lastClear ? 'since 🍺 ' + fmtTime(sl.lastClear) : ''
+    document.getElementById('sinceEX').textContent = ex.lastClear ? 'since 🍸 ' + fmtTime(ex.lastClear) : ''
+
+    document.getElementById('tSL').textContent = todayEvs.filter(e => e.type === 'sl').length
+    document.getElementById('tEX').textContent = todayEvs.filter(e => e.type === 'ex').length
+    document.getElementById('tG').textContent  = todayEvs.filter(e => e.type === 'guinness').length
+    document.getElementById('tGT').textContent = todayEvs.filter(e => e.type === 'gt').length
+
+    // Today's log
+    const logList = document.getElementById('logList')
+    if (todayEvs.length === 0) {
+      logList.innerHTML = '<div class="log-empty">Nothing logged yet today</div>'
+    } else {
+      logList.innerHTML = [...todayEvs].reverse().map(e => {
+        const m = META[e.type]
+        return `<div class="log-item${m.clear ? ' clear-event' : ''}">
+          <span class="log-icon">${m.icon}</span>
+          <span class="log-text">${esc(m.label)}</span>
+          <span class="log-time">${fmtTime(e.ts)}</span>
+        </div>`
+      }).join('')
+    }
+
+    // History
+    const byDate = {}
+    for (const e of allEvents) {
+      if (!byDate[e.date]) byDate[e.date] = []
+      byDate[e.date].push(e)
+    }
+    const dates = Object.keys(byDate).sort().reverse()
+    const hw = document.getElementById('historyWrap')
+    if (dates.length === 0) {
+      hw.innerHTML = '<div class="hist-empty">No history yet</div>'
+    } else {
+      hw.innerHTML = dates.map(date => {
+        const evs = byDate[date]
+        const c = { sl: 0, ex: 0, guinness: 0, gt: 0 }
+        evs.forEach(e => c[e.type]++)
+        const chips = [
+          c.sl       ? `<span class="chip sl">😩 ${c.sl}</span>`       : '',
+          c.ex       ? `<span class="chip ex">💔 ${c.ex}</span>`       : '',
+          c.guinness ? `<span class="chip g">🍺 ${c.guinness}</span>`  : '',
+          c.gt       ? `<span class="chip gt">🍸 ${c.gt}</span>`       : '',
+        ].filter(Boolean).join('')
+        const lines = evs.map(e =>
+          `<div class="hist-event"><span class="hist-time">${fmtTime(e.ts)}</span><span>${META[e.type].icon} ${esc(META[e.type].label)}</span></div>`
+        ).join('')
+        return `<div class="hist-day">
+          <div class="hist-day-hdr" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'flex' : 'none'">
+            <span class="hist-date">${fmtDate(date)}</span>
+            <div class="hist-chips">${chips}</div>
+          </div>
+          <div class="hist-events" style="display:none;flex-direction:column;gap:4px">${lines}</div>
+        </div>`
+      }).join('')
+    }
+  }
+
+  // ── View switching ─────────────────────────────────────────
+  function toggleView() {
+    const t = document.getElementById('viewToday')
+    const h = document.getElementById('viewHistory')
+    const b = document.getElementById('btnHistory')
+    const showingH = h.classList.contains('active')
+    t.classList.toggle('active', showingH)
+    h.classList.toggle('active', !showingH)
+    b.classList.toggle('active', !showingH)
+    b.textContent = showingH ? 'History' : 'Today'
+  }
+
+  function showSetup()   { document.getElementById('setupScreen').classList.add('active'); document.getElementById('mainScreen').classList.remove('active') }
+  function showMain()    { document.getElementById('mainScreen').classList.add('active'); document.getElementById('setupScreen').classList.remove('active') }
+  function showLoading(v){ document.getElementById('loadingScreen').style.display = v ? 'flex' : 'none' }
+
+  // ── Boot ───────────────────────────────────────────────────
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js')
+
+  const savedConfig = loadConfig()
+  if (savedConfig) {
+    document.getElementById('mainScreen').classList.add('active')
+    initFirebase(savedConfig)
+  } else {
+    showSetup()
+  }
+</script>
+</body>
+</html>
